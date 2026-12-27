@@ -1,6 +1,7 @@
 #include <iostream>
 #include <windows.h>
-#include "Cinema.h"
+#include "Cinema/Cinema.h"
+#include "Film/Film.h"
 
 using namespace std;
 
