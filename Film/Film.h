@@ -25,7 +25,7 @@ public:
     std::string getName() const;
     std::string getDirector() const;
     std::string getOperatorName() const;
-    std::vector<std::string> getActors() const;
+    const std::vector<std::string>& getActors() const;
     std::string getGenre() const;
     std::string getFilmStudio() const;
 
@@ -36,6 +36,7 @@ public:
     void setGenre(const std::string& value);
     void setFilmStudio(const std::string& value);
 
+    void printInfo() const;
 
 };
 
