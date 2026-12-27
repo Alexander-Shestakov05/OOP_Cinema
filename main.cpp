@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "Cinema/Cinema.h"
 #include "Film/Film.h"
+#include "Repertoire/Repertoire.h"
 #include <vector>
 
 using namespace std;
@@ -20,4 +21,9 @@ int main() {
     film1.printInfo();
     Film film2("Начало", "Кристофер Нолан", "Уолли Пфистер", {"Леонардо Ди Каприо", "Сергей Бурунов" }, "Фантастика", "Warner Bros.");
     film2.printInfo();
+
+    Repertoire repertoire1;
+    repertoire1.printInfo();
+    Repertoire repertoire2("27.12.2026", 1, 1, "18:30", 450, 120, 2);
+    repertoire2.printInfo();
 }
