@@ -36,6 +36,7 @@ public:
     void setQuantityHalls(int value);
     void setStatus(const std::string& value);
 
+    void printInfo() const;
 
 };
 

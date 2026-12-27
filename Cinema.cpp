@@ -1,9 +1,9 @@
 #include "Cinema.h"
+#include <iostream>
 
 using namespace std;
 
 int Cinema::next_id = 1;
-
 
 // конструкторы
 Cinema::Cinema() : id(next_id++) {}
@@ -62,4 +62,14 @@ void Cinema::setStatus(const string& value) {
     if (!value.empty()) {
         status = value;
     }
+}
+
+void Cinema::printInfo() const {
+    cout << "ID: " << id << endl;
+    cout << "Название: " << name << endl;
+    cout << "Адрес: " << address << endl;
+    cout << "Категория: " << category << endl;
+    cout << "Количество мест: " << quantity_seats << endl;
+    cout << "Количество залов: " << quantity_halls << endl;
+    cout << "Статус: " << status << endl << endl;
 }
