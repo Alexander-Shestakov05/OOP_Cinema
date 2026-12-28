@@ -1,5 +1,4 @@
 #include "Repertoire.h"
-#include <iostream>
 
 using namespace std;
 
@@ -68,15 +67,3 @@ void Repertoire::setHallNumber(int value) {
         hall_number = value;
     }
 }
-
-void Repertoire::printInfo() const {
-    cout << "ID: " << id << endl;
-    cout << "Дата: " << date << endl;
-    cout << "Кинотеатр: " << cinema_id << endl;
-    cout << "Фильм: " << film_id << endl;
-    cout << "Сеанс: " << session << endl;
-    cout << "Цена: " << price << endl;
-    cout << "Свободные места: " << free_seats << endl;
-    cout << "Номер зала: " << hall_number << endl << endl;
-}
-

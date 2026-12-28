@@ -65,8 +65,9 @@ void Film::printInfo() const {
     cout << "Режиссер: " << director << endl;
     cout << "Оператор: " << operator_name << endl;
     cout << "Актеры: ";
-    for (const auto& actor : actors) {
-        cout << actor << ", ";
+    for (size_t i = 0; i < actors.size(); ++i) {
+        if (i != 0) cout << ", ";
+        cout << actors[i];
     }
     cout << endl;
     cout << "Жанр: " << genre << endl;

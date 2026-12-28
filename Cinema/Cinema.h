@@ -4,6 +4,8 @@
 
 class Cinema {
 private:
+    // Система восстанавливает ID при загрузке из файла.
+    friend class CinemaSystem;
     static int next_id;
     int id;
     std::string name;

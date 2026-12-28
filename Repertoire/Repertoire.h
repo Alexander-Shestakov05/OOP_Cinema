@@ -4,6 +4,8 @@
 
 class Repertoire {
 private:
+    // Система восстанавливает ID при загрузке из файла.
+    friend class CinemaSystem;
     static int next_id;
     int id;
     std::string date;
@@ -36,7 +38,6 @@ public:
     void setFreeSeats(int value);
     void setHallNumber(int value);
 
-    void printInfo() const;
 };
 
 
