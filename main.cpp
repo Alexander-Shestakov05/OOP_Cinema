@@ -146,7 +146,7 @@ bool fillRepertoire(Repertoire& r, const CinemaSystem& system) {
 // Очистка экрана при переходе между меню и результатом.
 void clearScreen() {
     // ANSI-команды: очистить экран, поставить курсор в начало.
-    cout << "\033[2J\033[H" << flush;
+    // cout << "\033[2J\033[H" << flush;
 }
 
 // Результат остаётся на экране до выбора пользователя.
