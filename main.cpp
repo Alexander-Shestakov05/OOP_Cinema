@@ -8,6 +8,8 @@
 
 using namespace std;
 
+// setlocale(LC_ALL, "");
+
 namespace {
 const int CINEMAS = 5;
 const int FILMS = 6;
@@ -20,7 +22,9 @@ string readLine(const string& prompt, bool allowEmpty) {
         string value;
         if (!getline(cin, value)) throw EndInput{};
         size_t first = value.find_first_not_of(" \t\r");
-        if (first != string::npos) return value.substr(first, value.find_last_not_of(" \t\r") - first + 1);
+        if (first != string::npos) {
+            return value.substr(first, value.find_last_not_of(" \t\r") - first + 1);
+        }
         if (allowEmpty) return "";
         cout << "Введите непустое значение.\n";
     }
@@ -38,7 +42,7 @@ int readInt(const string& prompt, int minimum, int maximum) {
 }
 double readPrice() {
     while (true) {
-        string line = readLine("Цена билета (руб.): ", false);
+        string line = readLine("Цена билета (): ", false);
         for (char& ch : line) if (ch == ',') ch = '.';
         istringstream input(line);
         double value;
@@ -78,8 +82,8 @@ void printSession(const CinemaSystem& system, const Repertoire& r, bool details)
     const Film* f = system.findFilmById(r.getFilmId());
     string cinemaName = "Неизвестный кинотеатр";
     string filmName = "Неизвестный фильм";
-    if (c != nullptr) cinemaName = c->getName();
-    if (f != nullptr) filmName = f->getName();
+    if (c != nullptr) cinemaName = (*c).getName();
+    if (f != nullptr) filmName = (*f).getName();
     cout << "ID сеанса: " << r.getId() << " | " << r.getDate() << " " << r.getSession()
          << " | " << cinemaName << " | зал " << r.getHallNumber()
          << " | " << filmName << '\n';
@@ -87,7 +91,7 @@ void printSession(const CinemaSystem& system, const Repertoire& r, bool details)
         cout << "Свободных мест: " << r.getFreeSeats() << '\n';
         cout << "Цена билета: " << fixed << setprecision(2) << r.getPrice() << " руб.\n" << defaultfloat;
     }
-    cout << '\n';
+    cout << endl;
 }
 void listSessions(const CinemaSystem& system) {
     if (system.getRepertoires().empty()) cout << "Сеансов нет.\n";
@@ -185,7 +189,7 @@ void query(const CinemaSystem& system, int option) {
         string genre = readLine("Жанр: ", false);
         vector<const Cinema*> result = system.findCinemasByGenre(genre, readDate(true));
         if (result.empty()) cout << "Кинотеатры не найдены.\n";
-        for (const Cinema* c : result) c->printInfo();
+        for (const Cinema* c : result) (*c).printInfo();
         break;
     }
     case 4: {
@@ -198,7 +202,7 @@ void query(const CinemaSystem& system, int option) {
     }
 }
 
-// Одинаковые номера действий во всех трёх подменю.
+// одинаковые номера действий во всех трёх подменю.
 bool mutate(CinemaSystem& system, int table, int action) {
     switch (table) {
     case CINEMAS: {
@@ -278,7 +282,7 @@ bool manage(CinemaSystem& system, int table, const string& directory) {
 }
 
 int main() {
-    // Запускать из каталога, содержащего папку data.
+    
     string directory = "data";
     CinemaSystem system;
     string error;

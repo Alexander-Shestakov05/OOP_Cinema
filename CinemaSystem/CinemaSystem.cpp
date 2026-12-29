@@ -1,17 +1,18 @@
 #include "CinemaSystem.h"
 #include <algorithm>
 #include <cmath>
+#include <time.h>
 
 using namespace std;
 
-namespace {
-bool nonblank(const string& value) {
+// true если корректная, false если нет
+static bool nonblank(const string& value) {
     return value.find_first_not_of(" \t\r\n") != string::npos
         && value.find_first_of("\r\n") == string::npos;
 }
 
 // Сравнение без учета регистра для ASCII и русских букв в UTF-8.
-string lower(string value) {
+static string lower(string value) {
     const string upperRussian = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
     const string lowerRussian = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
     for (size_t i = 0; i < value.size(); i++) {
@@ -30,18 +31,22 @@ string lower(string value) {
     return value;
 }
 
-bool validCinema(const Cinema& c) {
+static bool validCinema(const Cinema& c) {
     return nonblank(c.getName()) && nonblank(c.getAddress()) && nonblank(c.getCategory())
         && nonblank(c.getStatus()) && c.getQuantitySeats() > 0 && c.getQuantityHalls() > 0;
 }
-bool validFilm(const Film& f) {
+static bool validFilm(const Film& f) {
     if (!nonblank(f.getName()) || !nonblank(f.getDirector()) || !nonblank(f.getOperatorName())
-        || !nonblank(f.getGenre()) || !nonblank(f.getFilmStudio())) return false;
-    for (const string& actor : f.getActors()) if (!nonblank(actor)) return false;
+        || !nonblank(f.getGenre()) || !nonblank(f.getFilmStudio())) {
+            return false;
+        }
+    for (const string& actor : f.getActors()) {
+        if (!nonblank(actor)) {
+            return false;
+        }
+    }
     return f.getActors().size() <= 10000;
 }
-}
-
 const vector<Cinema>& CinemaSystem::getCinemas() const { return cinemas; }
 const vector<Film>& CinemaSystem::getFilms() const { return films; }
 const vector<Repertoire>& CinemaSystem::getRepertoires() const { return repertoires; }
@@ -64,8 +69,8 @@ const Repertoire* CinemaSystem::findRepertoireById(int id) const {
 
 bool CinemaSystem::validDate(const string& date) {
     if (date.size() != 10 || date[2] != '.' || date[5] != '.') return false;
-    for (size_t i = 0; i < date.size(); ++i)
-        if (i != 2 && i != 5 && (date[i] < '0' || date[i] > '9')) return false;
+    for (size_t i = 0; i < date.size(); i++)
+        if (((i != 2) && (i != 5)) && (date[i] < '0' || date[i] > '9')) return false;
     int day = stoi(date.substr(0, 2)), month = stoi(date.substr(3, 2)), year = stoi(date.substr(6, 4));
     if (year < 1 || month < 1 || month > 12 || day < 1) return false;
     int days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
@@ -74,8 +79,8 @@ bool CinemaSystem::validDate(const string& date) {
 }
 bool CinemaSystem::validTime(const string& time) {
     if (time.size() != 5 || time[2] != ':') return false;
-    for (size_t i = 0; i < time.size(); ++i)
-        if (i != 2 && (time[i] < '0' || time[i] > '9')) return false;
+    for (size_t i = 0; i < time.size(); i++)
+        if ((i != 2) && (time[i] < '0' || time[i] > '9')) return false;
     return stoi(time.substr(0,2)) < 24 && stoi(time.substr(3,2)) < 60;
 }
 
@@ -83,8 +88,8 @@ bool CinemaSystem::validRepertoire(const Repertoire& r, int ignoredId) const {
     const Cinema* cinema = findCinemaById(r.getCinemaId());
     if (!cinema || !findFilmById(r.getFilmId()) || !validDate(r.getDate()) || !validTime(r.getSession())
         || !isfinite(r.getPrice()) || r.getPrice() <= 0 || r.getFreeSeats() < 0
-        || r.getFreeSeats() > cinema->getQuantitySeats()
-        || r.getHallNumber() < 1 || r.getHallNumber() > cinema->getQuantityHalls()) return false;
+        || r.getFreeSeats() > (*cinema).getQuantitySeats()
+        || r.getHallNumber() < 1 || r.getHallNumber() > (*cinema).getQuantityHalls()) return false;
     // В одном зале не может быть двух сеансов с одним временем начала.
     for (const Repertoire& existing : repertoires)
         if (existing.getId() != ignoredId && existing.getCinemaId() == r.getCinemaId()
@@ -93,7 +98,9 @@ bool CinemaSystem::validRepertoire(const Repertoire& r, int ignoredId) const {
     return true;
 }
 bool CinemaSystem::addCinema(const Cinema& cinema) {
-    if (!validCinema(cinema) || findCinemaById(cinema.getId())) return false;
+    if (!validCinema(cinema) || findCinemaById(cinema.getId())) {
+        return false;
+    }
     cinemas.push_back(cinema);
     return true;
 }
