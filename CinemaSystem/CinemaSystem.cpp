@@ -7,7 +7,7 @@ CinemaSystem::CinemaSystem(const string& connectionString) : db(connectionString
     // Единый формат даты в ответах PostgreSQL: ГГГГ-ММ-ДД.
     db.set_verbosity(pqxx::error_verbosity::terse);
 
-    execute("SET DateStyle TO ISO, YMD");
+    execute("SET DateStyle TO German, DMY");
 }
 
 // pqxx::work начинает транзакцию; commit сохраняет изменения.
@@ -100,14 +100,7 @@ vector<Film> CinemaSystem::getFilms() {
 
 vector<SessionInfo> CinemaSystem::getRepertoires() {
     pqxx::result result = execute(
-        "SELECT r.id, "
-        "       TO_CHAR(r.date, 'DD.MM.YYYY') AS date, "
-        "       r.cinema_id, "
-        "       r.film_id, "
-        "       TO_CHAR(r.session, 'HH24:MI') AS session, "
-        "       r.price, "
-        "       r.free_seats, "
-        "       r.hall_number, "
+        "SELECT r.*,"
         "       c.name AS cinema_name, "
         "       f.name AS film_name "
         "FROM repertoires r "

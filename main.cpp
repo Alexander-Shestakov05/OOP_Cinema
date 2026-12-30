@@ -216,7 +216,7 @@ bool confirmCascadeDelete() {
 }
 
 // Одинаковые номера действий во всех трёх подменю.
-bool mutate(CinemaSystem& system, int table, int action) {
+bool change(CinemaSystem& system, int table, int action) {
     switch (table) {
     case CINEMAS: {
         Cinema c;
@@ -300,7 +300,7 @@ bool manage(CinemaSystem& system, int table) {
                 if (table == CINEMAS) listCinemas(system);
                 else if (table == FILMS) listFilms(system);
                 else listSessions(system);
-            } else if (mutate(system, table, action)) {
+            } else if (change(system, table, action)) {
                 cout << "Операция выполнена. Данные сохранены в PostgreSQL.\n";
             } else {
                 cout << "Операция не выполнена: запись не найдена или действие отменено.\n";
@@ -312,8 +312,6 @@ bool manage(CinemaSystem& system, int table) {
         if (!waitForBack("в подменю")) return false;
     }
 }
-}
-
 string readConfig(const string& filename) {
     ifstream file(filename);
 
@@ -326,6 +324,8 @@ string readConfig(const string& filename) {
 
     return buffer.str();
 }
+}
+
 
 int main() {
     try {
