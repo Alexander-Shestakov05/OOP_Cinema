@@ -1,70 +1,219 @@
 #include "CinemaSystem.h"
-#include <algorithm>
-#include <cmath>
-#include <time.h>
+#include <stdexcept>
 
 using namespace std;
 
-// true если корректная, false если нет
-static bool nonblank(const string& value) {
-    return value.find_first_not_of(" \t\r\n") != string::npos
-        && value.find_first_of("\r\n") == string::npos;
+CinemaSystem::CinemaSystem(const string& connectionString) : db(connectionString) {
+    // Единый формат даты в ответах PostgreSQL: ГГГГ-ММ-ДД.
+    db.set_verbosity(pqxx::error_verbosity::terse);
+
+    execute("SET DateStyle TO ISO, YMD");
 }
 
-// Сравнение без учета регистра для ASCII и русских букв в UTF-8.
-static string lower(string value) {
-    const string upperRussian = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
-    const string lowerRussian = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
-    for (size_t i = 0; i < value.size(); i++) {
-        if (value[i] >= 'A' && value[i] <= 'Z') {
-            value[i] = value[i] - 'A' + 'a';
-        } else if (i + 1 < value.size()) {
-            // Русские буквы в UTF-8 занимают два байта.
-            size_t position = upperRussian.find(value.substr(i, 2));
-            if (position != string::npos && position % 2 == 0) {
-                value[i] = lowerRussian[position];
-                value[i + 1] = lowerRussian[position + 1];
-                i++;
-            }
-        }
+// pqxx::work начинает транзакцию; commit сохраняет изменения.
+// Если PostgreSQL выдаст ошибку, транзакция будет отменена.
+pqxx::result CinemaSystem::execute(const string& sql, const pqxx::params& params) {
+    pqxx::work transaction(db);
+    pqxx::result result = transaction.exec(sql, params);
+    transaction.commit();
+    return result;
+}
+
+// Преобразование даты из пользовательского формата в формат PostgreSQL.
+static string sqlDate(const string& date) {
+    if (date.empty()) return "";
+    if (!CinemaSystem::validDate(date)) {
+        throw invalid_argument("Некорректная дата.");
     }
-    return value;
+    return date.substr(6, 4) + "-" + date.substr(3, 2) + "-" + date.substr(0, 2);
 }
 
-static bool validCinema(const Cinema& c) {
-    return nonblank(c.getName()) && nonblank(c.getAddress()) && nonblank(c.getCategory())
-        && nonblank(c.getStatus()) && c.getQuantitySeats() > 0 && c.getQuantityHalls() > 0;
+Cinema CinemaSystem::readCinema(const pqxx::row& row) {
+    Cinema c(row["name"].as<string>(),
+             row["address"].as<string>(),
+             row["category"].as<string>(),
+             row["quantity_seats"].as<int>(),
+             row["quantity_halls"].as<int>(),
+             row["status"].as<string>());
+    c.id = row["id"].as<int>();
+    return c;
 }
-static bool validFilm(const Film& f) {
-    if (!nonblank(f.getName()) || !nonblank(f.getDirector()) || !nonblank(f.getOperatorName())
-        || !nonblank(f.getGenre()) || !nonblank(f.getFilmStudio())) {
-            return false;
-        }
-    for (const string& actor : f.getActors()) {
-        if (!nonblank(actor)) {
-            return false;
-        }
+
+Film CinemaSystem::readFilm(const pqxx::row& row) {
+    pqxx::array<string> sqlActors = row["actors"].as_sql_array<string>();
+
+    vector<string> actors(sqlActors.cbegin(), sqlActors.cend());
+
+    Film f(row["name"].as<string>(),
+           row["director"].as<string>(),
+           row["operator_name"].as<string>(),
+           actors,
+           row["genre"].as<string>(),
+           row["film_studio"].as<string>());
+
+    f.id = row["id"].as<int>();
+
+    return f;
+}
+
+Repertoire CinemaSystem::readRepertoire(const pqxx::row& row) {
+
+    Repertoire r(row["date"].as<string>(),
+                 row["cinema_id"].as<int>(),
+                 row["film_id"].as<int>(),
+                 row["session"].as<string>().substr(0, 5),
+                 row["price"].as<double>(),
+                 row["free_seats"].as<int>(),
+                 row["hall_number"].as<int>());
+    r.id = row["id"].as<int>();
+    return r;
+}
+
+vector<SessionInfo> CinemaSystem::readSessions(const pqxx::result& result) { // передаю ссылку, т.к. при этом не изменяется счетчик
+
+    vector<SessionInfo> sessions;
+    for (const pqxx::row& row : result) { 
+        SessionInfo info;
+        info.repertoire = readRepertoire(row);
+        info.cinemaName = row["cinema_name"].as<string>();
+        info.filmName = row["film_name"].as<string>();
+        sessions.push_back(info);
     }
-    return f.getActors().size() <= 10000;
+    return sessions;
 }
-const vector<Cinema>& CinemaSystem::getCinemas() const { return cinemas; }
-const vector<Film>& CinemaSystem::getFilms() const { return films; }
-const vector<Repertoire>& CinemaSystem::getRepertoires() const { return repertoires; }
 
-const Cinema* CinemaSystem::findCinemaById(int id) const {
-    for (const Cinema& cinema : cinemas)
-        if (cinema.getId() == id) return &cinema;
-    return nullptr;
+// Получение записей. Векторы содержат только результаты текущего запроса.
+vector<Cinema> CinemaSystem::getCinemas() {
+    pqxx::result result = execute("SELECT * FROM cinemas ORDER BY id");
+    vector<Cinema> cinemas;
+    for (const pqxx::row& row : result) cinemas.push_back(readCinema(row));
+    // for (size_t i = 0; i < result.size(); i++) cinemas.push_back(readCinema(result[i]));
+    return cinemas;
 }
-const Film* CinemaSystem::findFilmById(int id) const {
-    for (const Film& film : films)
-        if (film.getId() == id) return &film;
-    return nullptr;
+
+vector<Film> CinemaSystem::getFilms() {
+    pqxx::result result = execute("SELECT * FROM films ORDER BY id");
+    vector<Film> films;
+    for (const pqxx::row& row : result) films.push_back(readFilm(row));
+    return films;
 }
-const Repertoire* CinemaSystem::findRepertoireById(int id) const {
-    for (const Repertoire& repertoire : repertoires)
-        if (repertoire.getId() == id) return &repertoire;
-    return nullptr;
+
+vector<SessionInfo> CinemaSystem::getRepertoires() {
+    pqxx::result result = execute(
+        "SELECT r.id, "
+        "       TO_CHAR(r.date, 'DD.MM.YYYY') AS date, "
+        "       r.cinema_id, "
+        "       r.film_id, "
+        "       TO_CHAR(r.session, 'HH24:MI') AS session, "
+        "       r.price, "
+        "       r.free_seats, "
+        "       r.hall_number, "
+        "       c.name AS cinema_name, "
+        "       f.name AS film_name "
+        "FROM repertoires r "
+        "JOIN cinemas c ON c.id = r.cinema_id "
+        "JOIN films f ON f.id = r.film_id "
+        "ORDER BY r.id");
+    return readSessions(result);
+}
+
+bool CinemaSystem::findCinemaById(int id, Cinema& cinema) {
+    pqxx::result result = execute("SELECT * FROM cinemas WHERE id = $1", {id});
+    if (result.empty()) return false;
+    cinema = readCinema(result[0]);
+    return true;
+}
+
+bool CinemaSystem::findFilmById(int id, Film& film) {
+    pqxx::result result = execute("SELECT * FROM films WHERE id = $1", {id});
+    if (result.empty()) return false;
+    film = readFilm(result[0]);
+    return true;
+}
+
+bool CinemaSystem::findRepertoireById(int id, Repertoire& repertoire) {
+    pqxx::result result = execute("SELECT * FROM repertoires WHERE id = $1", {id});
+    if (result.empty()) return false;
+    repertoire = readRepertoire(result[0]);
+    return true;
+}
+
+// хранимые процедуры.
+// $1 - параметры, которые libpqxx передаёт отдельно от SQL.
+void CinemaSystem::addCinema(const Cinema& c) {
+    execute("CALL add_cinema($1, $2, $3, $4, $5, $6)",
+            {c.getName(), c.getAddress(), c.getCategory(),
+             c.getQuantitySeats(), c.getQuantityHalls(), c.getStatus()});
+}
+
+void CinemaSystem::updateCinema(const Cinema& c) {
+    execute("CALL update_cinema($1, $2, $3, $4, $5, $6, $7)",
+            {c.getId(), c.getName(), c.getAddress(), c.getCategory(),
+             c.getQuantitySeats(), c.getQuantityHalls(), c.getStatus()});
+}
+
+void CinemaSystem::removeCinema(int id) {
+    execute("CALL delete_cinema($1)", {id});
+}
+
+void CinemaSystem::addFilm(const Film& f) {
+    execute("CALL add_film($1, $2, $3, $4::text[], $5, $6)",
+            {f.getName(), f.getDirector(), f.getOperatorName(),
+             f.getActors(), f.getGenre(), f.getFilmStudio()});
+}
+
+void CinemaSystem::updateFilm(const Film& f) {
+    execute("CALL update_film($1, $2, $3, $4, $5::text[], $6, $7)",
+            {f.getId(), f.getName(), f.getDirector(), f.getOperatorName(),
+             f.getActors(), f.getGenre(), f.getFilmStudio()});
+}
+
+void CinemaSystem::removeFilm(int id) {
+    execute("CALL delete_film($1)", {id});
+}
+
+void CinemaSystem::addRepertoire(const Repertoire& r) {
+    execute("CALL add_repertoire($1::date, $2, $3, $4::time, $5, $6, $7)",
+            {sqlDate(r.getDate()), r.getCinemaId(), r.getFilmId(),
+             r.getSession(), r.getPrice(), r.getFreeSeats(), r.getHallNumber()});
+}
+
+void CinemaSystem::updateRepertoire(const Repertoire& r) {
+    execute("CALL update_repertoire($1, $2::date, $3, $4, $5::time, $6, $7, $8)",
+            {r.getId(), sqlDate(r.getDate()), r.getCinemaId(), r.getFilmId(),
+             r.getSession(), r.getPrice(), r.getFreeSeats(), r.getHallNumber()});
+}
+
+void CinemaSystem::removeRepertoire(int id) {
+    execute("CALL delete_repertoire($1)", {id});
+}
+
+// NULLIF превращает пустую дату в NULL (поиск по всем датам).
+vector<SessionInfo> CinemaSystem::findCinemaSchedule(int cinemaId, const string& date) {
+    return readSessions(execute(
+        "SELECT * FROM find_cinema_schedule($1, NULLIF($2, '')::date)",
+        {cinemaId, sqlDate(date)}));
+}
+
+vector<Cinema> CinemaSystem::findCinemasByGenre(const string& genre, const string& date) {
+    pqxx::result result = execute(
+        "SELECT * FROM find_cinemas_by_genre($1, NULLIF($2, '')::date)",
+        {genre, sqlDate(date)});
+    vector<Cinema> cinemas;
+    for (const pqxx::row& row : result) cinemas.push_back(readCinema(row));
+    return cinemas;
+}
+
+vector<SessionInfo> CinemaSystem::findSessions(int cinemaId, const string& date, const string& session) {
+    return readSessions(execute(
+        "SELECT * FROM find_sessions($1, $2::date, $3::time)",
+        {cinemaId, sqlDate(date), session}));
+}
+
+vector<SessionInfo> CinemaSystem::findFilmsByDirector(const string& director, const string& date) {
+    return readSessions(execute(
+        "SELECT * FROM find_films_by_director($1, NULLIF($2, '')::date)",
+        {director, sqlDate(date)}));
 }
 
 bool CinemaSystem::validDate(const string& date) {
@@ -82,117 +231,4 @@ bool CinemaSystem::validTime(const string& time) {
     for (size_t i = 0; i < time.size(); i++)
         if ((i != 2) && (time[i] < '0' || time[i] > '9')) return false;
     return stoi(time.substr(0,2)) < 24 && stoi(time.substr(3,2)) < 60;
-}
-
-bool CinemaSystem::validRepertoire(const Repertoire& r, int ignoredId) const {
-    const Cinema* cinema = findCinemaById(r.getCinemaId());
-    if (!cinema || !findFilmById(r.getFilmId()) || !validDate(r.getDate()) || !validTime(r.getSession())
-        || !isfinite(r.getPrice()) || r.getPrice() <= 0 || r.getFreeSeats() < 0
-        || r.getFreeSeats() > (*cinema).getQuantitySeats()
-        || r.getHallNumber() < 1 || r.getHallNumber() > (*cinema).getQuantityHalls()) return false;
-    // В одном зале не может быть двух сеансов с одним временем начала.
-    for (const Repertoire& existing : repertoires)
-        if (existing.getId() != ignoredId && existing.getCinemaId() == r.getCinemaId()
-            && existing.getDate() == r.getDate() && existing.getSession() == r.getSession()
-            && existing.getHallNumber() == r.getHallNumber()) return false;
-    return true;
-}
-bool CinemaSystem::addCinema(const Cinema& cinema) {
-    if (!validCinema(cinema) || findCinemaById(cinema.getId())) {
-        return false;
-    }
-    cinemas.push_back(cinema);
-    return true;
-}
-bool CinemaSystem::addFilm(const Film& film) {
-    if (!validFilm(film) || findFilmById(film.getId())) return false;
-    films.push_back(film);
-    return true;
-}
-bool CinemaSystem::addRepertoire(const Repertoire& repertoire) {
-    if (findRepertoireById(repertoire.getId()) || !validRepertoire(repertoire, 0)) return false;
-    repertoires.push_back(repertoire);
-    return true;
-}
-bool CinemaSystem::updateCinema(const Cinema& cinema) {
-    if (!validCinema(cinema)) return false;
-    for (const Repertoire& r : repertoires)
-        if (r.getCinemaId() == cinema.getId() && (r.getHallNumber() > cinema.getQuantityHalls()
-            || r.getFreeSeats() > cinema.getQuantitySeats())) return false;
-    for (Cinema& c : cinemas) if (c.getId() == cinema.getId()) { c = cinema; return true; }
-    return false;
-}
-bool CinemaSystem::updateFilm(const Film& film) {
-    if (!validFilm(film)) return false;
-    for (Film& f : films) if (f.getId() == film.getId()) { f = film; return true; }
-    return false;
-}
-bool CinemaSystem::updateRepertoire(const Repertoire& repertoire) {
-    if (!validRepertoire(repertoire, repertoire.getId())) return false;
-    for (Repertoire& r : repertoires) if (r.getId() == repertoire.getId()) { r = repertoire; return true; }
-    return false;
-}
-bool CinemaSystem::removeCinema(int id) {
-    for (const Repertoire& r : repertoires) if (r.getCinemaId() == id) return false;
-    for (size_t i = 0; i < cinemas.size(); i++) {
-        if (cinemas[i].getId() == id) {
-            cinemas.erase(cinemas.begin() + i);
-            return true;
-        }
-    }
-    return false;
-}
-bool CinemaSystem::removeFilm(int id) {
-    for (const Repertoire& r : repertoires) if (r.getFilmId() == id) return false;
-    for (size_t i = 0; i < films.size(); i++) {
-        if (films[i].getId() == id) {
-            films.erase(films.begin() + i);
-            return true;
-        }
-    }
-    return false;
-}
-bool CinemaSystem::removeRepertoire(int id) {
-    for (size_t i = 0; i < repertoires.size(); i++) {
-        if (repertoires[i].getId() == id) {
-            repertoires.erase(repertoires.begin() + i);
-            return true;
-        }
-    }
-    return false;
-}
-
-vector<const Repertoire*> CinemaSystem::findCinemaSchedule(int cinemaId, const string& date) const {
-    vector<const Repertoire*> result;
-    for (const Repertoire& r : repertoires)
-        if (r.getCinemaId() == cinemaId && (date.empty() || r.getDate() == date)) result.push_back(&r);
-    return result;
-}
-vector<const Cinema*> CinemaSystem::findCinemasByGenre(const string& genre, const string& date) const {
-    vector<const Cinema*> result;
-    const string key = lower(genre);
-    for (const Repertoire& r : repertoires) {
-        if (!date.empty() && r.getDate() != date) continue;
-        const Film* f = findFilmById(r.getFilmId());
-        const Cinema* c = findCinemaById(r.getCinemaId());
-        if (f && c && lower(f->getGenre()) == key
-            && find(result.begin(), result.end(), c) == result.end()) result.push_back(c);
-    }
-    return result;
-}
-vector<const Repertoire*> CinemaSystem::findSessions(int cinemaId, const string& date, const string& session) const {
-    vector<const Repertoire*> result;
-    for (const Repertoire& r : repertoires)
-        if (r.getCinemaId() == cinemaId && r.getDate() == date && r.getSession() == session) result.push_back(&r);
-    return result;
-}
-vector<const Repertoire*> CinemaSystem::findFilmsByDirector(const string& director, const string& date) const {
-    vector<const Repertoire*> result;
-    const string key = lower(director);
-    for (const Repertoire& r : repertoires) {
-        const Film* f = findFilmById(r.getFilmId());
-        if (f && lower(f->getDirector()) == key && (date.empty() || r.getDate() == date))
-            result.push_back(&r);
-    }
-    return result;
 }

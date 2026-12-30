@@ -3,10 +3,9 @@
 
 using namespace std;
 
-int Cinema::next_id = 1;
 
 // конструкторы
-Cinema::Cinema() : id(next_id++) {}
+Cinema::Cinema() = default;
 
 Cinema::Cinema(const string& name, const string& address, const string& category, 
     int quantity_seats, int quantity_halls, const string& status) : Cinema() {

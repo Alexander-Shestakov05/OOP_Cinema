@@ -2,9 +2,8 @@
 #include <iostream>
 
 using namespace std;
-int Film::next_id = 1;
 
-Film::Film() : id(next_id++) {}
+Film::Film() = default;
 
 Film::Film(const string& name, const string& director, 
     const string& operator_name, const vector<string>& actors, 
@@ -73,5 +72,3 @@ void Film::printInfo() const {
     cout << "Жанр: " << genre << endl;
     cout << "Киностудия: " << film_studio << endl << endl;
 }
-
-

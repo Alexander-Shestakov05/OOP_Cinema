@@ -3,49 +3,60 @@
 
 #include <vector>
 #include <string>
+#include <pqxx/pqxx>
 #include "../Cinema/Cinema.h"
 #include "../Film/Film.h"
 #include "../Repertoire/Repertoire.h"
 
+// Результат запроса о сеансе: запись репертуара и названия из связанных таблиц.
+struct SessionInfo {
+    Repertoire repertoire;
+    std::string cinemaName;
+    std::string filmName;
+};
+
 class CinemaSystem {
 private:
-    std::vector<Cinema> cinemas;
-    std::vector<Film> films;
-    std::vector<Repertoire> repertoires;
-    bool validRepertoire(const Repertoire& repertoire, int ignoredId) const;
-    int loadCinemas(const std::string& path);
-    int loadFilms(const std::string& path);
-    int loadRepertoires(const std::string& path);
+    pqxx::connection db;
+
+    // Выполняем запрос и завершаем транзакцию.
+    pqxx::result execute(const std::string& sql, const pqxx::params& params = {});
+
+    // Преобразуем строки результата PostgreSQL в наши объекты.
+    static Cinema readCinema(const pqxx::row& row);
+    static Film readFilm(const pqxx::row& row);
+    static Repertoire readRepertoire(const pqxx::row& row);
+    static std::vector<SessionInfo> readSessions(const pqxx::result& result);
+
 public:
-    const std::vector<Cinema>& getCinemas() const;
-    const std::vector<Film>& getFilms() const;
-    const std::vector<Repertoire>& getRepertoires() const;
-    const Cinema* findCinemaById(int id) const;
-    const Film* findFilmById(int id) const;
-    const Repertoire* findRepertoireById(int id) const;
+    CinemaSystem(const std::string& connectionString);
 
-    bool addCinema(const Cinema& cinema);
-    bool addFilm(const Film& film);
-    bool addRepertoire(const Repertoire& repertoire);
-    bool updateCinema(const Cinema& cinema);
-    bool updateFilm(const Film& film);
-    bool updateRepertoire(const Repertoire& repertoire);
-    bool removeCinema(int id);
-    bool removeFilm(int id);
-    bool removeRepertoire(int id);
+    std::vector<Cinema> getCinemas();
+    std::vector<Film> getFilms();
+    std::vector<SessionInfo> getRepertoires();
 
-    // Запросы: указатели действительны до изменения соответствующего вектора.
-    std::vector<const Repertoire*> findCinemaSchedule(int cinemaId, const std::string& date) const;
-    std::vector<const Cinema*> findCinemasByGenre(const std::string& genre, const std::string& date) const;
-    std::vector<const Repertoire*> findSessions(int cinemaId, const std::string& date, const std::string& session) const;
-    std::vector<const Repertoire*> findFilmsByDirector(const std::string& director, const std::string& date) const;
+    // Если запись найдена, записываем её в переданный по ссылке объект.
+    bool findCinemaById(int id, Cinema& cinema);
+    bool findFilmById(int id, Film& film);
+    bool findRepertoireById(int id, Repertoire& repertoire);
+
+    void addCinema(const Cinema& cinema);
+    void addFilm(const Film& film);
+    void addRepertoire(const Repertoire& repertoire);
+    void updateCinema(const Cinema& cinema);
+    void updateFilm(const Film& film);
+    void updateRepertoire(const Repertoire& repertoire);
+    void removeCinema(int id);
+    void removeFilm(int id);
+    void removeRepertoire(int id);
+
+    std::vector<SessionInfo> findCinemaSchedule(int cinemaId, const std::string& date);
+    std::vector<Cinema> findCinemasByGenre(const std::string& genre, const std::string& date);
+    std::vector<SessionInfo> findSessions(int cinemaId, const std::string& date, const std::string& session);
+    std::vector<SessionInfo> findFilmsByDirector(const std::string& director, const std::string& date);
 
     static bool validDate(const std::string& date);
     static bool validTime(const std::string& time);
-    bool loadData(const std::string& directory, std::string& error);
-    void saveCinemas(const std::string& directory) const;
-    void saveFilms(const std::string& directory) const;
-    void saveRepertoires(const std::string& directory) const;
 };
 
 #endif

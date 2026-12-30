@@ -2,9 +2,8 @@
 
 using namespace std;
 
-int Repertoire::next_id = 1;
 
-Repertoire::Repertoire() : id(next_id++) {}
+Repertoire::Repertoire() = default;
 
 Repertoire::Repertoire(const string& date, int cinema_id, int film_id,
     const string& session, double price, int free_seats, int hall_number) : Repertoire () {
